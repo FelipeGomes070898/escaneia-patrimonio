@@ -15,7 +15,7 @@
   function defaults() { return { done: {}, answers: {}, erros: {}, rev: {}, notas: {}, links: {}, sims: [], cron: {}, meta: 5, tema: '', nivel: '', concurso: '', perfil: null, dia: {}, metaq: 30, metaNota: 70, visto: {}, retomar: null, quizAtual: null, conclAvisada: {}, rasc: {}, cards: {}, cargo: {} }; }
   var S = defaults();
   function carregar() { try { S = Object.assign(defaults(), JSON.parse(lsGet(chave()) || '{}')); } catch (e) { S = defaults(); } }
-  function save() { if (UID) lsSet(chave(), JSON.stringify(S)); }
+  function save() { if (UID) { S.atualizado = Date.now(); lsSet(chave(), JSON.stringify(S)); nuvemSuja = true; } }
   function loadSim() { try { return JSON.parse(lsGet(chaveSim()) || 'null'); } catch (e) { return null; } }
   function saveSim(s) { if (!UID) return; if (s) lsSet(chaveSim(), JSON.stringify(s)); else lsDel(chaveSim()); }
 
@@ -96,14 +96,14 @@
   var CONTADOR = 'https://abacus.jasoncameron.dev', CONT_NS = 'rota-concurso-pvh-2026', CONT_KEY = 'cadastros';
   function contaCadastro(id) {
     var l = usuarios(), u = l.filter(function (x) { return x.id === id; })[0];
-    if (!u || u.contado || !window.fetch) return;
+    if (!u || u.contado || u.nuvem || !window.fetch) return;
     fetch(CONTADOR + '/hit/' + CONT_NS + '/' + CONT_KEY).then(function (r) { return r.ok ? r.json() : Promise.reject(); }).then(function () {
       var l2 = usuarios(); l2.forEach(function (x) { if (x.id === id) x.contado = true; }); salvaUsuarios(l2);
     }).catch(function () { });
   }
   function totalSite() {
     if (!window.fetch) return Promise.resolve(null);
-    return fetch(CONTADOR + '/get/' + CONT_NS + '/' + CONT_KEY).then(function (r) { return r.status === 404 ? { value: 0 } : r.ok ? r.json() : Promise.reject(); }).then(function (j) { return +j.value || 0; }).catch(function () { return null; });
+    return nuvem({ acao: 'total' }).then(function (r) { return r.code === 200 && typeof r.total === 'number' ? r.total : Promise.reject(); }).catch(function () { return fetch(CONTADOR + '/get/' + CONT_NS + '/' + CONT_KEY).then(function (r) { return r.status === 404 ? { value: 0 } : r.ok ? r.json() : Promise.reject(); }).then(function (j) { return +j.value || 0; }).catch(function () { return null; }); });
   }
   function iniciaSessao(id, lembrar) {
     try { sessionStorage.setItem('estudo.sessao', id); sessionStorage.removeItem('estudo.nvok'); sessionStorage.removeItem('estudo.retomado'); } catch (e) { }
@@ -115,7 +115,8 @@
   function guardaRetomar() { retomarAnterior = S.retomar ? JSON.parse(JSON.stringify(S.retomar)) : null; }
   function encerraSessao() {
     try { sessionStorage.removeItem('estudo.sessao'); sessionStorage.removeItem('estudo.nvok'); } catch (e) { }
-    salvaTudo(); T.sess = null; T.sim = null; lsDel('estudo.sessao'); UID = ''; S = defaults(); nivelConfirmado = false; loginModo = ''; applyTheme();
+    salvaTudo(); var uSai = usuarioAtual(); if (uSai && uSai.tk) { nuvemSuja = true; nuvemBusy = false; nuvemEnvia(true).then(function () { return nuvem({ acao: 'sair', login: uSai.login, token: uSai.tk }); }).catch(function () { }).then(function () { setUser(uSai.id, { tk: null }); }); }
+    T.sess = null; T.sim = null; lsDel('estudo.sessao'); UID = ''; S = defaults(); nivelConfirmado = false; loginModo = ''; applyTheme();
   }
   function b64(bytes) { var t = ''; for (var i = 0; i < bytes.length; i++) t += String.fromCharCode(bytes[i]); return btoa(t); }
   function deB64(t) { var r = atob(t), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
@@ -153,6 +154,56 @@
     return new Promise(function (ok) { var h = sal + unescape(encodeURIComponent(senha)); for (var i = 0; i < 5000; i++) h = sha256hex(h); ok('f:' + h); });
   }
   function senhaConfere(u, senha) { return hashSenha(senha, u.sal, String(u.h).charAt(0)).then(function (h) { return h != null && h === u.h; }).catch(function () { return false; }); }
+
+  /* ---------- Contas na nuvem: a mesma conta em qualquer aparelho (API /api/conta no Vercel) ---------- */
+  var NUVEM_URL = (/\.vercel\.app$|^localhost$|^127\./.test(location.hostname) ? '' : 'https://rota-do-concurso.vercel.app') + '/api/conta';
+  var nuvemSuja = false, nuvemBusy = false;
+  function nuvem(corpo) {
+    if (!window.fetch) return Promise.reject(new Error('sem fetch'));
+    return fetch(NUVEM_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }).then(function (r) {
+      return r.json().then(function (j) { j.code = r.status; return j; }, function () { return { code: r.status, erro: 'Resposta inválida do servidor.' }; });
+    });
+  }
+  function dadosNuvem() { var d = JSON.parse(JSON.stringify(S)); d.donoOk = false; return d; }
+  function setUser(id, campos) { var l = usuarios(); l.forEach(function (x) { if (x.id === id) Object.keys(campos).forEach(function (k) { if (campos[k] === null) delete x[k]; else x[k] = campos[k]; }); }); salvaUsuarios(l); }
+  /* envia o progresso para a nuvem (silencioso; sem internet fica para depois) */
+  function nuvemEnvia(forca) {
+    var u = UID && usuarioAtual(); if (!u || !u.tk || nuvemBusy || (!nuvemSuja && !forca)) return Promise.resolve();
+    nuvemBusy = true; nuvemSuja = false;
+    return nuvem({ acao: 'salvar', login: u.login, token: u.tk, dados: dadosNuvem(), atualizado: S.atualizado || Date.now(), nome: u.nome }).then(function (r) {
+      if (r.code === 401) { setUser(u.id, { tk: null }); } /* sessão da nuvem expirou: pede senha na próxima entrada */
+      else if (r.code !== 200) nuvemSuja = true;
+    }).catch(function () { nuvemSuja = true; }).then(function () { nuvemBusy = false; });
+  }
+  setInterval(function () { if (!document.hidden) nuvemEnvia(); }, 45000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) setTimeout(function () { nuvemEnvia(); }, 300); });
+  /* depois de entrar: junta o que há na nuvem com o que há neste aparelho (vale o mais recente) */
+  function nuvemSincroniza(u, remoto) {
+    var local = null; try { local = JSON.parse(lsGet('estudo.v1.' + u.id) || 'null'); } catch (e) { }
+    if (remoto && remoto.dados && (!local || (remoto.atualizado || 0) > (local.atualizado || 0))) {
+      var d = remoto.dados; d.donoOk = false; d.atualizado = remoto.atualizado || Date.now(); lsSet('estudo.v1.' + u.id, JSON.stringify(d)); return true;
+    }
+    return false;
+  }
+  /* entra na nuvem com o hash já conferido: pega o token e traz o progresso mais novo (espera no máx. 5 s) */
+  function entrarNuvem(u) {
+    if (!u || !u.nuvem || !window.fetch) return Promise.resolve(false);
+    var limite = new Promise(function (ok) { setTimeout(function () { ok(false); }, 5000); });
+    var req = nuvem({ acao: 'entrar', login: u.login, h: u.h }).then(function (r) {
+      if (r.code === 200 && r.token) { setUser(u.id, { tk: r.token }); return nuvemSincroniza(u, r); }
+      return false;
+    }).catch(function () { return false; });
+    return Promise.race([req, limite]);
+  }
+  /* conta antiga (só neste aparelho): sobe para a nuvem para poder entrar de qualquer lugar */
+  function nuvemMigra(u) {
+    if (!u || u.tk || u.nuvem || u.nuvemNao || !window.fetch) return;
+    var d = u.id === UID ? dadosNuvem() : (function () { try { return JSON.parse(lsGet('estudo.v1.' + u.id) || 'null'); } catch (e) { return null; } })();
+    nuvem({ acao: 'criar', login: u.login, nome: u.nome, sal: u.sal, h: u.h, criado: u.criado, dados: d, atualizado: (d && d.atualizado) || Date.now() }).then(function (r) {
+      if (r.code === 200 && r.token) setUser(u.id, { tk: r.token, nuvem: true });
+      else if (r.code === 409) setUser(u.id, { nuvemNao: true }); /* o login já existe na nuvem (outra conta): não mistura */
+    }).catch(function () { });
+  }
 
   /* ---------- Tempo de estudo: só conta com a página visível, com foco e com atividade ---------- */
   var T = { conta: false, ativo: false, input: Date.now(), tick: Date.now(), n: 0, m: null, t: null, estudo: false, sim: null, sess: null, motivo: '' };
@@ -324,7 +375,7 @@
     if (inicio) {
       h += '<div class="card"><p style="margin:0 0 .6rem"><b>Já tem conta?</b> Entre com o seu login e a sua senha. <b>É o primeiro acesso?</b> Crie a sua conta uma única vez.</p>' +
         '<div style="display:grid;gap:.6rem"><button class="btn pri" id="go-ent">🔑 Entrar na minha conta</button><button class="btn" id="go-cri">✨ Criar conta (primeiro acesso)</button></div>' +
-        '<p class="small mut" style="margin:.8rem 0 .4rem">Já criou a conta em outro celular ou computador? Leve-a para este aparelho:</p>' + impBtn + '<div id="lg-err" class="small" role="alert" style="min-height:1.2em;margin:.4rem 0"></div></div>';
+        '<p class="small mut" style="margin:.8rem 0 .4rem">☁️ A sua conta fica salva na nuvem: crie uma vez e entre em <b>qualquer celular ou computador</b> com o mesmo login e senha. Conta antiga só de um aparelho, em arquivo? Importe aqui:</p>' + impBtn + '<div id="lg-err" class="small" role="alert" style="min-height:1.2em;margin:.4rem 0"></div></div>';
     } else if (criar) {
       h += '<form id="fl" class="card" novalidate><label for="lg-nome">Seu nome</label><input type="text" id="lg-nome" maxlength="60" autocomplete="name" placeholder="Ex.: Maria Silva">' +
         '<div style="font-weight:600;margin:.6rem 0 .3rem">Como você quer se cadastrar?</div><div class="tabs" role="tablist" id="lg-tipos">' + Object.keys(TIPOS).map(function (k) { return '<button type="button" class="tab ' + (k === loginTipo ? 'on' : '') + '" data-t="' + k + '">' + TIPOS[k].nome + '</button>'; }).join('') + '</div>' +
@@ -333,14 +384,14 @@
         '<label for="lg-pw2">Repita a senha</label><input type="password" id="lg-pw2" autocomplete="new-password">' +
         '<label class="chk" style="font-weight:400;margin-top:.5rem"><input type="checkbox" id="lg-lembrar" checked><span>Manter conectado neste aparelho</span></label>' +
         '<div id="lg-err" class="small" role="alert" style="color:var(--bad);min-height:1.2em;margin:.4rem 0">' + esc(msg || '') + '</div><button type="submit" class="btn pri">Criar conta e entrar</button> <span class="small">Já tem conta? <a href="#/" id="ln-ent">Entrar</a></span>' +
-        '<p class="small mut" style="margin-top:.8rem">🔒 A conta e o histórico ficam salvos <b>só neste aparelho</b> (não há servidor). Para usar a mesma conta em outro celular ou computador, exporte-a em Minha conta e importe na tela de entrada. O celular ou e-mail não é verificado (não enviamos código): serve só como seu login. A senha é guardada de forma criptografada, mas serve para separar os usuários, não para proteger dados sensíveis.' + (lsGet(LS_LEGADO) && !lista.length ? ' Seu progresso de antes será mantido nesta primeira conta.' : '') + '</p></form>';
+        '<p class="small mut" style="margin-top:.8rem">☁️ A conta e o progresso ficam salvos na nuvem: você entra com o mesmo login e senha em qualquer aparelho. O celular ou e-mail não é verificado (não enviamos código): serve só como seu login. A senha é guardada de forma criptografada, mas serve para separar os usuários, não para proteger dados sensíveis.' + (lsGet(LS_LEGADO) && !lista.length ? ' Seu progresso de antes será mantido nesta primeira conta.' : '') + '</p></form>';
     } else {
-      h += (lista.length ? '' : '<div class="aviso">Ainda não há nenhuma conta <b>neste aparelho</b>. Se é o seu primeiro acesso, use <b>Criar conta</b>. Se você já criou a conta em outro celular ou computador, use <b>Importar conta</b>.</div>') + '<form id="fl" class="card" novalidate>' + (lista.length > 1 ? '<div class="small mut">Contas neste aparelho:</div><div class="row" style="margin:.3rem 0">' + lista.map(function (u) { return '<button type="button" class="btn sm" data-u="' + esc(mostraLogin(u.login)) + '">👤 ' + esc(String(u.nome).split(' ')[0]) + '</button>'; }).join('') + '</div>' : '') +
+      h += (lista.length ? '' : '<div class="aviso">Se você já criou a sua conta em outro celular ou computador, é só digitar o mesmo login e senha aqui. Primeiro acesso? Use <b>Criar conta</b>.</div>') + '<form id="fl" class="card" novalidate>' + (lista.length > 1 ? '<div class="small mut">Contas neste aparelho:</div><div class="row" style="margin:.3rem 0">' + lista.map(function (u) { return '<button type="button" class="btn sm" data-u="' + esc(mostraLogin(u.login)) + '">👤 ' + esc(String(u.nome).split(' ')[0]) + '</button>'; }).join('') + '</div>' : '') +
         '<label for="lg-user">Celular, e-mail ou usuário</label><input type="text" id="lg-user" maxlength="80" autocomplete="username" autocapitalize="none" placeholder="Como você se cadastrou">' +
         '<label for="lg-pw">Senha</label><input type="password" id="lg-pw" autocomplete="current-password">' +
         '<label class="chk" style="font-weight:400;margin-top:.5rem"><input type="checkbox" id="lg-lembrar" checked><span>Manter conectado neste aparelho</span></label>' +
         '<div id="lg-err" class="small" role="alert" style="color:' + (loginMsgOk ? 'var(--ok)' : 'var(--bad)') + ';min-height:1.2em;margin:.4rem 0">' + esc(msg || '') + '</div><button type="submit" class="btn pri">Entrar</button>' +
-        '<p class="small mut" style="margin:.8rem 0 .4rem">Primeiro acesso? <a href="#/" id="ln-cri">Criar conta</a> · Esqueceu a senha? Não há recuperação (o site não tem servidor); importe um backup da conta ou crie outra.</p>' + impBtn + '</form>';
+        '<p class="small mut" style="margin:.8rem 0 .4rem">Primeiro acesso? <a href="#/" id="ln-cri">Criar conta</a> · Esqueceu a senha? Ainda não há recuperação por e-mail ou SMS: guarde bem a sua senha (ou crie uma nova conta).</p>' + impBtn + '</form>';
     }
     h += '<input type="file" id="lg-file" accept=".json,application/json" hidden>';
     $app.innerHTML = h;
@@ -360,10 +411,30 @@
       var rawId = document.getElementById('lg-user').value, login = criar ? '' : detectaLogin(rawId), pw = document.getElementById('lg-pw').value;
       if (!criar) {
         var u = usuarios().filter(function (x) { return x.login === login; })[0];
-        if (!u) return erro(lista.length ? 'Usuário ou senha incorretos.' : 'Não há conta com esse login neste aparelho. Crie uma conta ou importe a sua.');
+        var entra = function (uu) { return entrarNuvem(uu).then(function () { iniciaSessao(uu.id, lembrar()); go('#/'); route(); confirmarNivel(); if (!document.querySelector('.modal')) oferecerRetomar(); nuvemMigra(usuarios().filter(function (x) { return x.id === uu.id; })[0]); }); };
+        var daNuvem = function () { /* conta criada em outro aparelho: confere a senha na nuvem */
+          erro('Conferindo na nuvem...');
+          return nuvem({ acao: 'sal', login: login }).then(function (r) {
+            if (r.code === 404) return erro('Usuário ou senha incorretos.');
+            if (r.code !== 200) return erro(r.erro || 'Não consegui verificar agora. Tente de novo.');
+            return hashSenha(pw, r.sal, r.m || 'p').then(function (hh) {
+              if (hh == null) return erro('Este navegador não consegue verificar a senha aqui. Abra o site pelo endereço https.');
+              return nuvem({ acao: 'entrar', login: login, h: hh }).then(function (e2) {
+                if (e2.code !== 200 || !e2.token) return erro(e2.erro || 'Usuário ou senha incorretos.');
+                var us2 = usuarios(), ex = us2.filter(function (x) { return x.login === login; })[0], uid;
+                if (ex) { uid = ex.id; setUser(uid, { sal: r.sal, h: hh, nome: e2.nome, nuvem: true, tk: e2.token }); }
+                else { uid = 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); us2.push({ id: uid, nome: e2.nome, login: login, sal: r.sal, h: hh, criado: e2.criado || Date.now(), nuvem: true, tk: e2.token, contado: true }); salvaUsuarios(us2); }
+                nuvemSincroniza({ id: uid }, e2);
+                iniciaSessao(uid, lembrar()); go('#/'); route(); confirmarNivel(); if (!document.querySelector('.modal')) oferecerRetomar();
+              });
+            });
+          }).catch(function () { erro(u ? 'Usuário ou senha incorretos.' : 'Sem conexão com a internet. Para entrar neste aparelho pela primeira vez é preciso estar online.'); });
+        };
+        if (!u) return daNuvem();
         return senhaConfere(u, pw).then(function (ok) {
-          if (!ok) return erro(String(u.h).charAt(0) === 'p' && !(window.crypto && crypto.subtle) ? 'Este navegador não consegue verificar a senha aqui. Abra o site pelo endereço https.' : 'Usuário ou senha incorretos.');
-          iniciaSessao(u.id, lembrar()); go('#/'); route(); confirmarNivel(); if (!document.querySelector('.modal')) oferecerRetomar();
+          if (ok) return entra(u);
+          if (String(u.h).charAt(0) === 'p' && !(window.crypto && crypto.subtle)) return erro('Este navegador não consegue verificar a senha aqui. Abra o site pelo endereço https.');
+          return u.nuvem ? daNuvem() : erro('Usuário ou senha incorretos.'); /* senha pode ter sido trocada em outro aparelho */
         });
       }
       var nome = document.getElementById('lg-nome').value.replace(/\s+/g, ' ').trim(), pw2 = document.getElementById('lg-pw2').value;
@@ -372,16 +443,26 @@
       if (pw.length < 6) return erro('A senha precisa ter pelo menos 6 caracteres.');
       if (pw !== pw2) return erro('As senhas não são iguais.');
       var us = usuarios();
-      if (us.some(function (x) { return x.login === login; })) return erro('Já existe uma conta com ' + (loginTipo === 'celular' ? 'esse celular' : loginTipo === 'email' ? 'esse e-mail' : 'esse usuário') + ' neste aparelho. Entre na conta ou use outro.');
-      var sal = novoSal();
+      var jaExiste = 'Já existe uma conta com ' + (loginTipo === 'celular' ? 'esse celular' : loginTipo === 'email' ? 'esse e-mail' : 'esse usuário') + '. Entre na conta ou use outro.';
+      if (us.some(function (x) { return x.login === login; })) return erro(jaExiste);
+      var sal = novoSal(), primeira = us.length === 0 && !!lsGet(LS_LEGADO);
       return hashSenha(pw, sal).then(function (hh) {
-        var nu = { id: 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), nome: nome, login: login, sal: sal, h: hh, criado: Date.now() };
-        us.push(nu); salvaUsuarios(us);
-        if (us.length === 1 && lsGet(LS_LEGADO)) { /* primeira conta do aparelho: adota o progresso de antes */
-          lsSet('estudo.v1.' + nu.id, lsGet(LS_LEGADO)); lsSet('estudo.v1.legado-backup', lsGet(LS_LEGADO)); lsDel(LS_LEGADO);
-          var sm = lsGet(LS_LEGADO_SIM); if (sm) { lsSet('estudo.sim.' + nu.id, sm); lsDel(LS_LEGADO_SIM); }
-        }
-        iniciaSessao(nu.id, lembrar()); go('#/'); route(); confirmarNivel();
+        if (hh == null) return erro('Este navegador não consegue criar a senha aqui. Abra o site pelo endereço https.');
+        var criado = Date.now(), legado = primeira ? (function () { try { return JSON.parse(lsGet(LS_LEGADO)); } catch (e) { return null; } })() : null;
+        erro('Criando a conta na nuvem...');
+        return nuvem({ acao: 'criar', login: login, nome: nome, sal: sal, h: hh, criado: criado, dados: legado, atualizado: Date.now() }).then(function (r) { return r; }, function () { return null; }).then(function (r) {
+          if (r && r.code === 409) return erro(jaExiste);
+          var naNuvem = !!(r && r.code === 200 && r.token);
+          var us3 = usuarios(), nu = { id: 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), nome: nome, login: login, sal: sal, h: hh, criado: criado };
+          if (naNuvem) { nu.nuvem = true; nu.tk = r.token; nu.contado = true; }
+          us3.push(nu); salvaUsuarios(us3);
+          if (us3.length === 1 && lsGet(LS_LEGADO)) { /* primeira conta do aparelho: adota o progresso de antes */
+            lsSet('estudo.v1.' + nu.id, lsGet(LS_LEGADO)); lsSet('estudo.v1.legado-backup', lsGet(LS_LEGADO)); lsDel(LS_LEGADO);
+            var sm = lsGet(LS_LEGADO_SIM); if (sm) { lsSet('estudo.sim.' + nu.id, sm); lsDel(LS_LEGADO_SIM); }
+          }
+          iniciaSessao(nu.id, lembrar()); go('#/'); route(); confirmarNivel();
+          if (naNuvem) toast('☁️ Conta criada! Entre com ela em qualquer aparelho.'); else toast('Conta criada neste aparelho; será enviada à nuvem quando houver internet.');
+        });
       });
     };
   }
@@ -414,14 +495,14 @@
 
   function vConta() {
     var u = usuarioAtual(); if (!u) return go('#/');
-    var h = '<h1>Minha conta</h1><div class="card"><div class="row"><b>' + esc(u.nome) + '</b><span class="sp"></span><span class="small mut">' + TIPOS[tipoDoLogin(u.login)].nome.toLowerCase() + ': ' + esc(mostraLogin(u.login)) + ' · função: ' + PAPEL_NOME[papelDe(u)] + '</span></div><p class="small mut" style="margin:.3rem 0">Conta criada em ' + brDate(iso(new Date(u.criado))) + '. Os dados desta conta (progresso, histórico de simulados, caderno de erros) ficam separados dos das outras contas deste aparelho.</p>' +
+    var h = '<h1>Minha conta</h1><div class="card"><div class="row"><b>' + esc(u.nome) + '</b><span class="sp"></span><span class="small mut">' + TIPOS[tipoDoLogin(u.login)].nome.toLowerCase() + ': ' + esc(mostraLogin(u.login)) + ' · função: ' + PAPEL_NOME[papelDe(u)] + '</span></div><p class="small mut" style="margin:.3rem 0">Conta criada em ' + brDate(iso(new Date(u.criado))) + '. ' + (u.nuvem ? '☁️ Conta na nuvem: entre com o mesmo login e senha em qualquer celular ou computador; o progresso é sincronizado.' : 'Esta conta ainda está só neste aparelho' + (u.nuvemNao ? ' (o login já existe na nuvem em outra conta).' : ': ela será enviada à nuvem na próxima vez que você entrar com internet.')) + '</p>' +
       '<div class="row"><button class="btn pri" id="ct-sair">Sair da conta</button></div></div>' +
-      '<div class="card"><h3 style="margin-top:0">Usar esta conta em outro aparelho</h3><p class="small mut">Exporte a conta (cadastro, senha e todo o progresso) e, no outro celular ou computador, toque em <b>Importar conta</b> na tela de entrada. O arquivo contém a sua senha criptografada e o seu histórico: guarde com cuidado.</p><button class="btn" id="ct-exp">📤 Exportar minha conta</button></div>' +
-      '<div class="card"><h3 style="margin-top:0">Alterar login</h3><p class="small mut">Troque o celular, e-mail ou usuário que você usa para entrar (o progresso continua).</p><label for="ct-lg">Novo login</label><input type="text" id="ct-lg" autocapitalize="none" placeholder="Ex.: seu@email.com"><label for="ct-lgpw">Senha atual</label><input type="password" id="ct-lgpw" autocomplete="current-password"><div id="ct-lgerr" class="small" role="alert" style="color:var(--bad);min-height:1.2em;margin:.4rem 0"></div><button class="btn" id="ct-lgbtn">Salvar novo login</button></div>' +
+      '<div class="card"><h3 style="margin-top:0">Backup da conta (opcional)</h3><p class="small mut">Com a conta na nuvem, não precisa disto. Se quiser uma cópia em arquivo, exporte a conta (cadastro, senha e todo o progresso) (a tela de entrada tem <b>Importar conta</b>). O arquivo contém a sua senha criptografada e o seu histórico: guarde com cuidado.</p><button class="btn" id="ct-exp">📤 Exportar minha conta</button></div>' +
+      (u.nuvem ? '' : '<div class="card"><h3 style="margin-top:0">Alterar login</h3><p class="small mut">Troque o celular, e-mail ou usuário que você usa para entrar (o progresso continua).</p><label for="ct-lg">Novo login</label><input type="text" id="ct-lg" autocapitalize="none" placeholder="Ex.: seu@email.com"><label for="ct-lgpw">Senha atual</label><input type="password" id="ct-lgpw" autocomplete="current-password"><div id="ct-lgerr" class="small" role="alert" style="color:var(--bad);min-height:1.2em;margin:.4rem 0"></div><button class="btn" id="ct-lgbtn">Salvar novo login</button></div>') +
       '<div class="card"><h3 style="margin-top:0">Alterar senha</h3><label for="ct-at">Senha atual</label><input type="password" id="ct-at" autocomplete="current-password"><label for="ct-nv">Nova senha (mínimo 6)</label><input type="password" id="ct-nv" autocomplete="new-password"><label for="ct-nv2">Repita a nova senha</label><input type="password" id="ct-nv2" autocomplete="new-password"><div id="ct-err" class="small" role="alert" style="min-height:1.2em;margin:.4rem 0"></div><button class="btn" id="ct-pw">Salvar nova senha</button></div>' +
-      '<div class="card"><h3 style="margin-top:0">Excluir conta</h3><p class="small mut">Apaga esta conta e todo o progresso e histórico dela deste aparelho. Não dá para desfazer.</p><button class="btn" id="ct-del" style="color:var(--bad)">Excluir minha conta</button></div>';
+      '<div class="card"><h3 style="margin-top:0">Excluir conta</h3><p class="small mut">Apaga esta conta e todo o progresso e histórico dela (na nuvem, de todos os aparelhos). Não dá para desfazer.</p><button class="btn" id="ct-del" style="color:var(--bad)">Excluir minha conta</button></div>';
     $app.innerHTML = h;
-    document.getElementById('ct-lgbtn').onclick = function () {
+    if (document.getElementById('ct-lgbtn')) document.getElementById('ct-lgbtn').onclick = function () {
       var raw = document.getElementById('ct-lg').value, er = document.getElementById('ct-lgerr'), tipo = raw.indexOf('@') > 0 ? 'email' : pareceCelular(raw) ? 'celular' : 'usuario', vi = validaIdentificador(tipo, raw);
       if (vi.erro) { er.textContent = vi.erro; return; }
       if (usuarios().some(function (x) { return x.login === vi.login && x.id !== u.id; })) { er.textContent = 'Já existe outra conta com esse login neste aparelho.'; return; }
@@ -440,13 +521,26 @@
       senhaConfere(u, at).then(function (ok) {
         if (!ok) { er.textContent = 'A senha atual está incorreta.'; return; }
         var sal = novoSal();
-        hashSenha(nv, sal).then(function (hh) { var us = usuarios(); us.forEach(function (x) { if (x.id === u.id) { x.sal = sal; x.h = hh; } }); salvaUsuarios(us); toast('Senha alterada'); vConta(); });
+        hashSenha(nv, sal).then(function (hh) {
+          var fim = function () { var us = usuarios(); us.forEach(function (x) { if (x.id === u.id) { x.sal = sal; x.h = hh; } }); salvaUsuarios(us); toast('Senha alterada'); vConta(); };
+          if (!u.nuvem) return fim();
+          nuvem({ acao: 'senha', login: u.login, token: u.tk, h: u.h, hNovo: hh, salNovo: sal }).then(function (r) {
+            if (r.code === 200) fim(); else er.textContent = r.code === 401 ? 'Sessão da nuvem expirada: saia e entre de novo para trocar a senha.' : (r.erro || 'Não consegui alterar a senha na nuvem.');
+          }).catch(function () { er.textContent = 'Sem internet: a senha de uma conta na nuvem só pode ser trocada online.'; });
+        });
       });
     };
     document.getElementById('ct-del').onclick = function () {
       ask('Excluir a conta "' + u.nome + '" e todo o progresso dela neste aparelho? Isso não pode ser desfeito.', function () {
-        salvaUsuarios(usuarios().filter(function (x) { return x.id !== u.id; })); lsDel(chave()); lsDel(chaveSim());
-        encerraSessao(); loginModo = 'entrar'; go('#/'); route();
+        var apaga = function () { salvaUsuarios(usuarios().filter(function (x) { return x.id !== u.id; })); lsDel(chave()); lsDel(chaveSim()); lsDel('estudo.sessao'); try { sessionStorage.removeItem('estudo.sessao'); } catch (e) { } UID = ''; S = defaults(); encerraSessao(); loginModo = 'entrar'; go('#/'); route(); };
+        if (!u.nuvem) return apaga();
+        ask('Esta conta está na nuvem: ela também será apagada de lá (de todos os aparelhos). Confirma?', function () {
+          var pw = window.prompt('Digite a sua senha para excluir a conta:') || '';
+          senhaConfere(u, pw).then(function (ok) {
+            if (!ok) return toast('Senha incorreta');
+            nuvem({ acao: 'excluir', login: u.login, token: u.tk, h: u.h }).then(function (r) { if (r.code === 200) apaga(); else toast(r.erro || 'Não consegui excluir na nuvem'); }).catch(function () { toast('Sem internet: não dá para excluir uma conta da nuvem offline'); });
+          });
+        });
       });
     };
   }
