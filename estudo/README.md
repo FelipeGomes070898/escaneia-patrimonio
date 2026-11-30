@@ -141,3 +141,10 @@ Cada concurso usa o perfil da sua banca (`CONC.bancas` em `data/core.js`): **IBG
 - **IPAM**: inscrições abertas até **07/12/2026** (link no cartão e no painel); provas em 21/02/2027 (médio) e 28/02/2027 (superior). A tela Edital ganhou **prova discursiva** (critérios e causas de nota zero), **prova de títulos** (tabela de pontos) e **recursos**.
 - Conteúdo novo do edital do IPAM: **contagem e probabilidade**, **estatística descritiva**, **colocação pronominal**, **conectivos e reescrita**, **hardware e Linux** (19 questões e 6 cartões).
 - 333 questões comentadas e 99 cartões.
+
+## Contas na nuvem (30/11/2026)
+
+- A conta agora fica na nuvem: criou uma vez, entra com o mesmo login e senha em qualquer celular ou computador, e o progresso é sincronizado (vale o mais recente).
+- API: `api/conta.js` (função Vercel) + Vercel Blob **privado** (`rota-contas`). A senha nunca é enviada: o navegador manda só o PBKDF2 e o servidor guarda o SHA-256 dele. Sessões usam token aleatório (guardado só em hash). 8 erros de senha = bloqueio de 10 min.
+- Contas antigas (só no aparelho) sobem para a nuvem no próximo login com internet. Offline continua funcionando com a cópia local.
+- Limites: sem recuperação de senha por e-mail/SMS; se dois aparelhos editarem ao mesmo tempo, vale o último a salvar. A cópia no GitHub Pages usa a API do endereço da Vercel.

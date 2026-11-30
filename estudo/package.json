@@ -1,0 +1,7 @@
+{
+  "name": "rota-do-concurso",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Rota do Concurso: site estatico + API de contas na nuvem (/api/conta)",
+  "dependencies": { "@vercel/blob": "^2.9.0" }
+}
