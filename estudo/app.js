@@ -52,6 +52,19 @@
   function bar(p, cor) { return '<div class="bar"><i style="width:' + p + '%' + (cor ? ';background:' + cor : '') + '"></i></div>'; }
   var LET = ['A', 'B', 'C', 'D', 'E'];
 
+  /* Botão de mostrar/esconder em todo campo de senha (inclusive os criados depois) */
+  function olhoSenha() {
+    Array.prototype.forEach.call(document.querySelectorAll('input[type=password]:not([data-olho])'), function (inp) {
+      inp.setAttribute('data-olho', '1');
+      var w = document.createElement('span'); w.className = 'pw'; inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-olho'; b.setAttribute('aria-label', 'Mostrar senha'); b.setAttribute('aria-pressed', 'false'); b.textContent = '👁';
+      b.onclick = function () { var ver = inp.type === 'password'; inp.type = ver ? 'text' : 'password'; b.textContent = ver ? '🙈' : '👁'; b.setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha'); b.setAttribute('aria-pressed', ver ? 'true' : 'false'); inp.focus(); };
+      w.appendChild(b);
+    });
+  }
+  if (window.MutationObserver) new MutationObserver(function () { olhoSenha(); }).observe(document.body, { childList: true, subtree: true });
+  olhoSenha();
+
   /* ---------- Contas: login e senha ---------- */
   function usuarios() { try { return JSON.parse(lsGet(LS_USERS) || '[]'); } catch (e) { return []; } }
   function salvaUsuarios(l) { lsSet(LS_USERS, JSON.stringify(l)); }
