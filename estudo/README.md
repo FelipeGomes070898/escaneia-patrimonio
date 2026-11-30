@@ -58,7 +58,7 @@ Depois do cadastro tudo gira em torno de passar no nível escolhido:
 | Painel | contagem regressiva das provas, rotina do dia, próxima aula, progresso por matéria |
 | Trilha | 5 matérias, de 17 a 29 tópicos conforme o nível, cada um em 3 níveis (contexto, básico, aprofundado) |
 | Aula | texto, links para **videoaulas no YouTube** e **PDFs resumidos no Google** (buscas prontas), seus próprios links, apostila em PDF, teste rápido, anotação de 3 linhas, conclusão por volta |
-| Questões | 314 questões originais; ao responder, o site explica **cada alternativa**: por que a sua estava errada, por que a certa está certa e por que as outras não servem |
+| Questões | 333 questões originais; ao responder, o site explica **cada alternativa**: por que a sua estava errada, por que a certa está certa e por que as outras não servem |
 | Simulados | 50 questões / 3 h na distribuição da prova (10/10/10/15/5), ou mini de 20; correção por matéria e tópico com comentário de cada alternativa. O histórico guarda cada simulado: dá para **abrir de novo a correção** ou **refazer o mesmo** |
 | Caderno de erros | entra sozinho ao errar; motivo (não sabia, confundi, desatenção) e a regra correta |
 | Revisão | agenda automática em 1, 7 e 21 dias após concluir uma etapa |
@@ -134,3 +134,10 @@ Cada concurso usa o perfil da sua banca (`CONC.bancas` em `data/core.js`): **IBG
 - **PF**: estrutura atualizada pelo edital de 2025 (120 itens: Bloco I 60, Bloco II Informática 36, Bloco III Contabilidade 24; +1/−1/0; mínimos 6, 3, 2 e 48 pontos). Matérias novas: Direitos Humanos (Lei 13.060, Havana, tortura) e Contabilidade Geral. O resultado do simulado da PF confere os mínimos por bloco.
 - **Estratégia por banca**: missão do dia com tarefa da banca; alerta de disciplina zerada (IBADE); palavras-alerta nas alternativas; tempo por questão comparado com a meta da banca; aproveitamento dos itens marcados (Cebraspe).
 - 314 questões comentadas e 93 cartões.
+
+## Vercel e atualização de 30/11/2026
+- O site também é publicado na **Vercel** (projeto `rota-do-concurso`, ligado a este repositório com a pasta `estudo` como raiz). Cada `push` na `main` gera uma nova versão sozinha. A configuração está em `estudo/vercel.json` (cabeçalhos de cache: arquivos do app sempre revalidados; PDFs com cache de 1 dia). O GitHub Pages continua funcionando.
+- **SEMED e SEMUSA**: inscrições encerradas em 16/11/2026; prova da SEMED em **06/12/2026 às 9h15** e da SEMUSA em **13/12/2026**. O painel mostra a **reta final** (14 dias antes da prova) com a lista do que fazer.
+- **IPAM**: inscrições abertas até **07/12/2026** (link no cartão e no painel); provas em 21/02/2027 (médio) e 28/02/2027 (superior). A tela Edital ganhou **prova discursiva** (critérios e causas de nota zero), **prova de títulos** (tabela de pontos) e **recursos**.
+- Conteúdo novo do edital do IPAM: **contagem e probabilidade**, **estatística descritiva**, **colocação pronominal**, **conectivos e reescrita**, **hardware e Linux** (19 questões e 6 cartões).
+- 333 questões comentadas e 99 cartões.
