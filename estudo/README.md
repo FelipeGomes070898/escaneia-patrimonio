@@ -138,7 +138,7 @@ Cada concurso usa o perfil da sua banca (`CONC.bancas` em `data/core.js`): **IBG
 ## Vercel e atualização de 30/11/2026
 - O site também é publicado na **Vercel** (projeto `rota-do-concurso`, ligado a este repositório com a pasta `estudo` como raiz). Cada `push` na `main` gera uma nova versão sozinha. A configuração está em `estudo/vercel.json` (cabeçalhos de cache: arquivos do app sempre revalidados; PDFs com cache de 1 dia). O GitHub Pages continua funcionando.
 - **SEMED e SEMUSA**: inscrições encerradas em 16/11/2026; prova da SEMED em **06/12/2026 às 9h15** e da SEMUSA em **13/12/2026**. O painel mostra a **reta final** (14 dias antes da prova) com a lista do que fazer.
-- **IPAM**: inscrições abertas até **07/12/2026** (link no cartão e no painel); provas em 21/02/2027 (médio) e 28/02/2027 (superior). A tela Edital ganhou **prova discursiva** (critérios e causas de nota zero), **prova de títulos** (tabela de pontos) e **recursos**.
+- **IPAM**: inscrições **encerradas em 07/12/2026** (link no cartão e no painel); provas em 21/02/2027 (médio) e 28/02/2027 (superior). A tela Edital ganhou **prova discursiva** (critérios e causas de nota zero), **prova de títulos** (tabela de pontos) e **recursos**.
 - Conteúdo novo do edital do IPAM: **contagem e probabilidade**, **estatística descritiva**, **colocação pronominal**, **conectivos e reescrita**, **hardware e Linux** (19 questões e 6 cartões).
 - 333 questões comentadas e 99 cartões.
 
@@ -148,3 +148,9 @@ Cada concurso usa o perfil da sua banca (`CONC.bancas` em `data/core.js`): **IBG
 - API: `api/conta.js` (função Vercel) + Vercel Blob **privado** (`rota-contas`). A senha nunca é enviada: o navegador manda só o PBKDF2 e o servidor guarda o SHA-256 dele. Sessões usam token aleatório (guardado só em hash). 8 erros de senha = bloqueio de 10 min.
 - Contas antigas (só no aparelho) sobem para a nuvem no próximo login com internet. Offline continua funcionando com a cópia local.
 - Limites: sem recuperação de senha por e-mail/SMS; se dois aparelhos editarem ao mesmo tempo, vale o último a salvar. A cópia no GitHub Pages usa a API do endereço da Vercel.
+
+## Atualização de 09/12/2026
+
+- IPAM: inscrições encerradas (07/12); fase passa para "em andamento"; provas 21/02/2027 (médio) e 28/02/2027 (superior), conforme o edital.
+- SEMED: prova aplicada em 06/12 (gabarito/recursos 07 a 09/12, segundo notícias). SEMUSA: prova em 13/12.
+- Receita Federal (FGV, edital esperado em dezembro) e Banco Central (edital até 30/12, segundo notícias) atualizados. Datas vindas de notícias estão marcadas "a confirmar".
