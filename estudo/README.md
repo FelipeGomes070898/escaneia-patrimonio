@@ -154,3 +154,7 @@ Cada concurso usa o perfil da sua banca (`CONC.bancas` em `data/core.js`): **IBG
 - IPAM: inscrições encerradas (07/12); fase passa para "em andamento"; provas 21/02/2027 (médio) e 28/02/2027 (superior), conforme o edital.
 - SEMED: prova aplicada em 06/12 (gabarito/recursos 07 a 09/12, segundo notícias). SEMUSA: prova em 13/12.
 - Receita Federal (FGV, edital esperado em dezembro) e Banco Central (edital até 30/12, segundo notícias) atualizados. Datas vindas de notícias estão marcadas "a confirmar".
+
+## Atualização de 10/12/2026
+
+- IPAM: inscrições **prorrogadas** (de 07/12 para 16/12/2026, 23h59; boleto até 17/12 às 15h, segundo notícias; há aviso falando em 18/12, a confirmar no portal do IBADE). Fase volta para "Inscrições abertas"; provas inalteradas (21/02 e 28/02/2027).
